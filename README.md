@@ -8,9 +8,9 @@ A meta-heurística combina uma heurística de construção gulosa (Vizinho Mais 
 com um **VND** que alterna entre as vizinhanças **2-opt** e **Or-opt**, reiniciando da
 primeira vizinhança a cada melhora.
 
-- **Autor:** Matheus Fabião Pereira
+- **Autor:** Matheus Fabião da Costa Pereira
 - **Professor:** Gilberto Farias
-- **Relatório A1:** `../Relatorio_A1_TSP_Matheus.pdf`
+- **Relatório A1:** `./Relatorio_A1_TSP_Matheus.pdf`
 
 ---
 
@@ -34,11 +34,11 @@ Distâncias euclidianas arredondadas (convenção `EUC_2D` / `nint` da TSPLIB).
 
 | berlin52 | eil51 |
 |----------|-------|
-| ![berlin52](resultados/figura_berlin52.png) | ![eil51](resultados/figura_eil51.png) |
+| ![berlin52](assets/figura_berlin52.png) | ![eil51](assets/figura_eil51.png) |
 
 | st70 | kroA100 |
 |------|---------|
-| ![st70](resultados/figura_st70.png) | ![kroA100](resultados/figura_kroA100.png) |
+| ![st70](assets/figura_st70.png) | ![kroA100](assets/figura_kroA100.png) |
 
 ---
 
@@ -52,7 +52,7 @@ Implementação em `src/tsp.py`.
 
 ### Heurística de construção — Vizinho Mais Próximo
 Algoritmo guloso O(n²): a partir de uma cidade inicial, a cada passo desloca-se para a
-cidade não visitada mais próxima. Implementação em `src/construcao.py`.
+cidade não visitada mais próxima. Implementação em `src/construction.py`.
 
 ### Movimentos de vizinhança
 - **2-opt** — remove dois arcos e reconecta o segmento intermediário invertido.
@@ -60,7 +60,7 @@ cidade não visitada mais próxima. Implementação em `src/construcao.py`.
 - **Or-opt** — remove um segmento contíguo de `k = 1, 2, 3` cidades e o reinsere na
   melhor posição (com ou sem inversão). Complementa o 2-opt.
 
-Implementações em `src/vizinhancas.py`.
+Implementações em `src/neighborhoods.py`.
 
 ### VND (Variable Neighborhood Descent)
 Percorre as vizinhanças na ordem `[2-opt, Or-opt]`. A cada melhora, **reinicia** em
@@ -77,10 +77,10 @@ projeto-tsp-vnd/
 ├── requirements.txt
 ├── src/
 │   ├── tsp.py            # leitura TSPLIB, representação, função objetivo
-│   ├── construcao.py     # heurística do vizinho mais próximo
-│   ├── vizinhancas.py    # buscas locais 2-opt e Or-opt
+│   ├── construction.py   # heurística do vizinho mais próximo
+│   ├── neighborhoods.py  # buscas locais 2-opt e Or-opt
 │   ├── vnd.py            # algoritmo VND
-│   ├── visualizacao.py   # plot da rota (PNG)
+│   ├── visualization.py  # plot da rota (PNG)
 │   └── main.py           # CLI (resolver / experimento)
 ├── instancias/
 │   ├── eil51.tsp  berlin52.tsp  st70.tsp  kroA100.tsp
@@ -106,7 +106,7 @@ python src/main.py experimento --rodadas 10
 ```
 
 A saída do experimento é gravada em `resultados/resultados.csv` e as figuras das
-melhores rotas em `resultados/figura_<instancia>.png`.
+melhores rotas em `assets/figura_<instancia>.png`.
 
 ---
 

@@ -1,5 +1,5 @@
 """
-vnd.py — Variable Neighborhood Descent (VND).
+Variable Neighborhood Descent (VND).
 
 Núcleo da meta-heurística. O VND explora as vizinhanças em ordem e, sempre que
 uma delas melhora a solução, REINICIA da primeira vizinhança (k = 0). O laço
@@ -22,36 +22,36 @@ from typing import Callable
 
 import numpy as np
 
+from neighborhoods import NEIGHBORHOODS
 from tsp import tour_cost
-from vizinhancas import VIZINHANCAS
 
-BuscaLocal = Callable[[list[int], np.ndarray], list[int]]
+LocalSearch = Callable[[list[int], np.ndarray], list[int]]
 
 
 def vnd(
-    tour_inicial: list[int],
+    initial_tour: list[int],
     dist: np.ndarray,
-    vizinhancas: list[tuple[str, BuscaLocal]] | None = None,
+    neighborhoods: list[tuple[str, LocalSearch]] | None = None,
 ) -> tuple[list[int], int]:
     """Aplica o VND a partir de uma solução inicial.
 
     Returns:
         (melhor_tour, melhor_custo)
     """
-    if vizinhancas is None:
-        vizinhancas = VIZINHANCAS
+    if neighborhoods is None:
+        neighborhoods = NEIGHBORHOODS
 
-    s = list(tour_inicial)
+    s = list(initial_tour)
     f_s = tour_cost(s, dist)
 
     k = 0
-    while k < len(vizinhancas):
-        _, busca_local = vizinhancas[k]
-        s_linha = busca_local(s, dist)
-        f_linha = tour_cost(s_linha, dist)
-        if f_linha < f_s:
-            s, f_s = s_linha, f_linha
-            k = 0  # reinicia na primeira vizinhança
+    while k < len(neighborhoods):
+        _, local_search = neighborhoods[k]
+        s_prime = local_search(s, dist)
+        f_prime = tour_cost(s_prime, dist)
+        if f_prime < f_s:
+            s, f_s = s_prime, f_prime
+            k = 0
         else:
             k += 1
 

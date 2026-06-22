@@ -1,5 +1,5 @@
 """
-vizinhancas.py — Estruturas de vizinhança e buscas locais para o TSP.
+Estruturas de vizinhança e buscas locais para o TSP.
 
 Implementa duas vizinhanças distintas, usadas pelo VND:
 
@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 
 
-def busca_local_2opt(tour: list[int], dist: np.ndarray) -> list[int]:
+def local_search_2opt(tour: list[int], dist: np.ndarray) -> list[int]:
     """Busca local 2-opt até ótimo local (estratégia first-improvement por varredura).
 
     Para cada par de posições (i, j), avalia a inversão do segmento [i+1 .. j].
@@ -27,83 +27,85 @@ def busca_local_2opt(tour: list[int], dist: np.ndarray) -> list[int]:
     """
     t = list(tour)
     n = len(t)
-    melhorou = True
-    while melhorou:
-        melhorou = False
+    improved = True
+    while improved:
+        improved = False
         for i in range(n - 1):
             a, b = t[i], t[i + 1]
             for j in range(i + 2, n):
                 c = t[j]
                 d = t[(j + 1) % n]
                 if i == 0 and (j + 1) % n == 0:
-                    continue  # mesma aresta (rota fechada)
+                    continue
                 delta = dist[a, c] + dist[b, d] - dist[a, b] - dist[c, d]
                 if delta < 0:
-                    t[i + 1:j + 1] = reversed(t[i + 1:j + 1])
-                    melhorou = True
-                    b = t[i + 1]  # 'b' mudou após a inversão
+                    t[i + 1 : j + 1] = reversed(t[i + 1 : j + 1])
+                    improved = True
+                    b = t[i + 1]
     return t
 
 
-def busca_local_oropt(tour: list[int], dist: np.ndarray, tam_max: int = 3) -> list[int]:
+def local_search_oropt(
+    tour: list[int], dist: np.ndarray, max_size: int = 3
+) -> list[int]:
     """Busca local Or-opt até ótimo local.
 
-    Remove um segmento contíguo de tamanho k (1..tam_max) e o reinsere na
+    Remove um segmento contíguo de tamanho k (1..max_size) e o reinsere na
     melhor posição encontrada, enquanto houver melhora. O delta considera a
     remoção do segmento (religando seus vizinhos) e a inserção entre dois
     vértices p e q.
     """
     t = list(tour)
     n = len(t)
-    melhorou = True
-    while melhorou:
-        melhorou = False
-        for k in range(1, tam_max + 1):
+    improved = True
+    while improved:
+        improved = False
+        for k in range(1, max_size + 1):
             for i in range(n):
-                # segmento [i .. i+k-1] (sem dar a volta no vetor)
                 if i + k > n:
                     continue
-                seg = t[i:i + k]
+                seg = t[i : i + k]
                 prev = t[(i - 1) % n]
                 nxt = t[(i + k) % n]
                 if prev == seg[-1] or nxt == seg[0]:
                     continue
-                # custo removido ao retirar o segmento e religar prev->nxt
-                remove = (dist[prev, seg[0]] + dist[seg[-1], nxt] - dist[prev, nxt])
+                remove = (
+                    dist[prev, seg[0]] + dist[seg[-1], nxt] - dist[prev, nxt]
+                )
 
-                resto = t[:i] + t[i + k:]
-                m = len(resto)
-                melhor_delta = -1e-9
-                melhor_pos = -1
-                melhor_rev = False
+                remaining = t[:i] + t[i + k :]
+                m = len(remaining)
+                best_delta = -1e-9
+                best_pos = -1
+                best_rev = False
                 for p in range(m):
-                    u = resto[p]
-                    v = resto[(p + 1) % m]
+                    u = remaining[p]
+                    v = remaining[(p + 1) % m]
                     if u == prev and v == nxt:
-                        continue  # mesma posição de origem
+                        continue
                     base = dist[u, v]
-                    # inserção direta
                     add = dist[u, seg[0]] + dist[seg[-1], v] - base
                     delta = add - remove
-                    if delta < melhor_delta:
-                        melhor_delta, melhor_pos, melhor_rev = delta, p, False
-                    # inserção com segmento invertido
+                    if delta < best_delta:
+                        best_delta, best_pos, best_rev = delta, p, False
                     if k > 1:
                         add_r = dist[u, seg[-1]] + dist[seg[0], v] - base
                         delta_r = add_r - remove
-                        if delta_r < melhor_delta:
-                            melhor_delta, melhor_pos, melhor_rev = delta_r, p, True
-                if melhor_pos >= 0:
-                    s = list(reversed(seg)) if melhor_rev else seg
-                    novo = resto[:melhor_pos + 1] + s + resto[melhor_pos + 1:]
-                    t = novo
-                    melhorou = True
+                        if delta_r < best_delta:
+                            best_delta, best_pos, best_rev = delta_r, p, True
+                if best_pos >= 0:
+                    s = list(reversed(seg)) if best_rev else seg
+                    new_tour = (
+                        remaining[: best_pos + 1]
+                        + s
+                        + remaining[best_pos + 1 :]
+                    )
+                    t = new_tour
+                    improved = True
     return t
 
 
-# Registro de vizinhanças para o VND. A ordem importa: o VND as percorre
-# nesta sequência e reinicia da primeira após qualquer melhora.
-VIZINHANCAS = [
-    ("2-opt", busca_local_2opt),
-    ("Or-opt", busca_local_oropt),
+NEIGHBORHOODS = [
+    ('2-opt', local_search_2opt),
+    ('Or-opt', local_search_oropt),
 ]

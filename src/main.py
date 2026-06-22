@@ -1,5 +1,5 @@
 """
-main.py — Interface de linha de comando para o TSP via VND.
+Interface de linha de comando para o TSP via VND.
 
 Exemplos de uso:
     # Resolver uma instância com uma semente e gerar a figura da rota
@@ -17,143 +17,183 @@ import random
 import statistics
 import time
 
-from construcao import vizinho_mais_proximo
+from construction import nearest_neighbor
 from tsp import TSPInstance, gap_percent, is_valid_tour, tour_cost
+from visualization import plot_route
 from vnd import vnd
-from visualizacao import plotar_rota
 
-# Ótimos conhecidos da TSPLIB para cálculo do gap.
-OTIMOS = {
-    "eil51": 426,
-    "berlin52": 7542,
-    "st70": 675,
-    "kroA100": 21282,
+OPTIMA = {
+    'eil51': 426,
+    'berlin52': 7542,
+    'st70': 675,
+    'kroA100': 21282,
 }
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DIR_INSTANCIAS = os.path.join(RAIZ, "instancias")
-DIR_RESULTADOS = os.path.join(RAIZ, "resultados")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+INSTANCES_DIR = os.path.join(ROOT, 'instancias')
+RESULTS_DIR = os.path.join(ROOT, 'resultados')
 
-INSTANCIAS_PADRAO = ["eil51.tsp", "berlin52.tsp", "st70.tsp", "kroA100.tsp"]
+DEFAULT_INSTANCES = ['eil51.tsp', 'berlin52.tsp', 'st70.tsp', 'kroA100.tsp']
 
 
-def _resolver_uma(inst: TSPInstance, semente: int) -> tuple[list[int], int, float]:
+def _solve_one(inst: TSPInstance, seed: int) -> tuple[list[int], int, float]:
     """Resolve uma instância com uma semente; retorna (tour, custo, tempo_s)."""
-    random.seed(semente)
-    inicio_cidade = random.randrange(inst.n)
+    random.seed(seed)
+    start_city = random.randrange(inst.n)
     t0 = time.perf_counter()
-    inicial = vizinho_mais_proximo(inst.dist, inicio=inicio_cidade)
-    tour, custo = vnd(inicial, inst.dist)
-    tempo = time.perf_counter() - t0
-    assert is_valid_tour(tour, inst.n), "Tour inválido gerado pelo VND!"
-    return tour, custo, tempo
+    initial_tour = nearest_neighbor(inst.dist, start=start_city)
+    tour, cost = vnd(initial_tour, inst.dist)
+    elapsed = time.perf_counter() - t0
+    assert is_valid_tour(tour, inst.n), 'Tour inválido gerado pelo VND!'
+    return tour, cost, elapsed
 
 
-def cmd_resolver(args: argparse.Namespace) -> None:
+def cmd_solve(args: argparse.Namespace) -> None:
+    """Comando 'resolver': executa VND em uma instância com uma semente.
+
+    Exibe custo inicial, custo após VND, gap e opcionalmente gera a figura.
+    """
     inst = TSPInstance.from_file(args.instancia)
-    tour, custo, tempo = _resolver_uma(inst, args.semente)
-    inicial = vizinho_mais_proximo(inst.dist, inicio=0)
-    custo_inicial = tour_cost(inicial, inst.dist)
+    tour, cost, elapsed = _solve_one(inst, args.semente)
+    initial_tour = nearest_neighbor(inst.dist, start=0)
+    initial_cost = tour_cost(initial_tour, inst.dist)
 
-    print(f"Instância......: {inst.name} (n={inst.n})")
-    print(f"Custo inicial..: {custo_inicial}  (Vizinho Mais Próximo)")
-    print(f"Custo VND......: {custo}")
-    print(f"Tempo..........: {tempo:.4f} s")
-    otimo = OTIMOS.get(inst.name)
-    if otimo:
-        print(f"Ótimo conhecido: {otimo}  | gap = {gap_percent(custo, otimo):.2f}%")
+    print(f'Instância......: {inst.name} (n={inst.n})')
+    print(f'Custo inicial..: {initial_cost}  (Vizinho Mais Próximo)')
+    print(f'Custo VND......: {cost}')
+    print(f'Tempo..........: {elapsed:.4f} s')
+    optimum = OPTIMA.get(inst.name)
+    if optimum:
+        print(
+            f'Ótimo conhecido: {optimum}  | gap = {gap_percent(cost, optimum):.2f}%'
+        )
 
     if args.figura:
-        os.makedirs(DIR_RESULTADOS, exist_ok=True)
-        saida = os.path.join(DIR_RESULTADOS, f"figura_{inst.name}.png")
-        extra = ""
-        if otimo:
-            extra = f"gap = {gap_percent(custo, otimo):.2f}% (ótimo {otimo})"
-        plotar_rota(inst, tour, saida, titulo_extra=extra)
-        print(f"Figura salva...: {saida}")
+        os.makedirs(RESULTS_DIR, exist_ok=True)
+        output_path = os.path.join(RESULTS_DIR, f'figura_{inst.name}.png')
+        extra_title = ''
+        if optimum:
+            extra_title = (
+                f'gap = {gap_percent(cost, optimum):.2f}% (ótimo {optimum})'
+            )
+        plot_route(inst, tour, output_path, extra_title=extra_title)
+        print(f'Figura salva...: {output_path}')
 
 
-def cmd_experimento(args: argparse.Namespace) -> None:
-    os.makedirs(DIR_RESULTADOS, exist_ok=True)
-    alvos = args.instancias or INSTANCIAS_PADRAO
-    linhas = []
+def cmd_experiment(args: argparse.Namespace) -> None:
+    """Comando 'experimento': executa múltiplas rodadas por instância.
 
-    print(f"{'Instância':<12}{'n':>5}{'Ótimo':>9}{'Melhor':>9}"
-          f"{'Gap%':>8}{'Média':>10}{'Tempo méd(s)':>14}")
-    print("-" * 67)
+    Para cada instância, roda `rodadas` sementes, registra estatísticas
+    (melhor, média, gap, tempo) e salva resultados em CSV e figuras.
+    """
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    targets = args.instancias or DEFAULT_INSTANCES
+    rows = []
 
-    for nome_arq in alvos:
-        caminho = nome_arq if os.path.isabs(nome_arq) else os.path.join(DIR_INSTANCIAS, nome_arq)
-        inst = TSPInstance.from_file(caminho)
-        otimo = OTIMOS.get(inst.name)
+    print(
+        f"{'Instância':<12}{'n':>5}{'Ótimo':>9}{'Melhor':>9}"
+        f"{'Gap%':>8}{'Média':>10}{'Tempo méd(s)':>14}"
+    )
+    print('-' * 67)
 
-        custos, tempos = [], []
-        melhor_tour, melhor_custo = None, None
-        for semente in range(args.rodadas):
-            tour, custo, tempo = _resolver_uma(inst, semente)
-            custos.append(custo)
-            tempos.append(tempo)
-            if melhor_custo is None or custo < melhor_custo:
-                melhor_custo, melhor_tour = custo, tour
+    for filename in targets:
+        path = (
+            filename
+            if os.path.isabs(filename)
+            else os.path.join(INSTANCES_DIR, filename)
+        )
+        inst = TSPInstance.from_file(path)
+        optimum = OPTIMA.get(inst.name)
 
-        media_custo = statistics.mean(custos)
-        tempo_medio = statistics.mean(tempos)
-        gap = gap_percent(melhor_custo, otimo) if otimo else float("nan")
+        costs, times = [], []
+        best_tour, best_cost = None, None
+        for seed in range(args.rodadas):
+            tour, cost, elapsed = _solve_one(inst, seed)
+            costs.append(cost)
+            times.append(elapsed)
+            if best_cost is None or cost < best_cost:
+                best_cost, best_tour = cost, tour
 
-        print(f"{inst.name:<12}{inst.n:>5}{(otimo or 0):>9}{melhor_custo:>9}"
-              f"{gap:>8.2f}{media_custo:>10.1f}{tempo_medio:>14.4f}")
+        avg_cost = statistics.mean(costs)
+        avg_time = statistics.mean(times)
+        gap = gap_percent(best_cost, optimum) if optimum else float('nan')
 
-        linhas.append({
-            "instancia": inst.name,
-            "n": inst.n,
-            "otimo": otimo,
-            "melhor_custo": melhor_custo,
-            "media_custo": round(media_custo, 2),
-            "gap_percent": round(gap, 2) if otimo else "",
-            "tempo_medio_s": round(tempo_medio, 4),
-            "rodadas": args.rodadas,
-        })
+        print(
+            f'{inst.name:<12}{inst.n:>5}{(optimum or 0):>9}{best_cost:>9}'
+            f'{gap:>8.2f}{avg_cost:>10.1f}{avg_time:>14.4f}'
+        )
 
-        # figura da melhor solução
-        saida = os.path.join(DIR_RESULTADOS, f"figura_{inst.name}.png")
-        extra = f"gap = {gap:.2f}% (ótimo {otimo})" if otimo else ""
-        plotar_rota(inst, melhor_tour, saida, titulo_extra=extra)
+        rows.append(
+            {
+                'instancia': inst.name,
+                'n': inst.n,
+                'otimo': optimum,
+                'melhor_custo': best_cost,
+                'media_custo': round(avg_cost, 2),
+                'gap_percent': round(gap, 2) if optimum else '',
+                'tempo_medio_s': round(avg_time, 4),
+                'rodadas': args.rodadas,
+            }
+        )
 
-    csv_path = os.path.join(DIR_RESULTADOS, "resultados.csv")
-    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(linhas[0].keys()))
+        output_path = os.path.join(RESULTS_DIR, f'figura_{inst.name}.png')
+        extra_title = f'gap = {gap:.2f}% (ótimo {optimum})' if optimum else ''
+        plot_route(inst, best_tour, output_path, extra_title=extra_title)
+
+    csv_path = os.path.join(RESULTS_DIR, 'resultados.csv')
+    with open(csv_path, 'w', newline='', encoding='utf-8') as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
         writer.writeheader()
-        writer.writerows(linhas)
-    print("-" * 67)
-    print(f"CSV salvo em: {csv_path}")
+        writer.writerows(rows)
+    print('-' * 67)
+    print(f'CSV salvo em: {csv_path}')
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Constrói o parser de argumentos da CLI com subcomandos 'resolver' e 'experimento'."""
     parser = argparse.ArgumentParser(
-        description="TSP via Variable Neighborhood Descent (VND).")
-    sub = parser.add_subparsers(dest="comando", required=True)
+        description='TSP via Variable Neighborhood Descent (VND).'
+    )
+    sub = parser.add_subparsers(dest='command', required=True)
 
-    p_res = sub.add_parser("resolver", help="Resolve uma única instância.")
-    p_res.add_argument("instancia", help="Caminho do arquivo .tsp")
-    p_res.add_argument("--semente", type=int, default=0, help="Semente aleatória.")
-    p_res.add_argument("--figura", action="store_true", help="Gera figura da rota.")
-    p_res.set_defaults(func=cmd_resolver)
+    solve_parser = sub.add_parser(
+        'resolver', help='Resolve uma única instância.'
+    )
+    solve_parser.add_argument('instancia', help='Caminho do arquivo .tsp')
+    solve_parser.add_argument(
+        '--semente', type=int, default=0, help='Semente aleatória.'
+    )
+    solve_parser.add_argument(
+        '--figura', action='store_true', help='Gera figura da rota.'
+    )
+    solve_parser.set_defaults(func=cmd_solve)
 
-    p_exp = sub.add_parser("experimento", help="Executa o experimento completo.")
-    p_exp.add_argument("--rodadas", type=int, default=10,
-                       help="Número de sementes por instância (padrão: 10).")
-    p_exp.add_argument("--instancias", nargs="*", default=None,
-                       help="Lista de arquivos .tsp (padrão: as 4 da TSPLIB).")
-    p_exp.set_defaults(func=cmd_experimento)
+    exp_parser = sub.add_parser(
+        'experimento', help='Executa o experimento completo.'
+    )
+    exp_parser.add_argument(
+        '--rodadas',
+        type=int,
+        default=10,
+        help='Número de sementes por instância (padrão: 10).',
+    )
+    exp_parser.add_argument(
+        '--instancias',
+        nargs='*',
+        default=None,
+        help='Lista de arquivos .tsp (padrão: as 4 da TSPLIB).',
+    )
+    exp_parser.set_defaults(func=cmd_experiment)
 
     return parser
 
 
 def main() -> None:
+    """Ponto de entrada da CLI: parseia argumentos e executa o comando."""
     parser = build_parser()
     args = parser.parse_args()
     args.func(args)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
